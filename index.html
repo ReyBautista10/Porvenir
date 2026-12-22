@@ -125,6 +125,15 @@ const LOGO = "data:image/webp;base64,UklGRrihAABXRUJQVlA4WAoAAAAQAAAAZwEAYQEAQUx
 const ROLES = { admin: "Administrador", cajero: "Cajero", vendedor: "Vendedor", almacenista: "Almacenista" };
 const S = { token: null, user: null, asis: null, tab: null, sucursales: [], timers: [], avisosPrev: null, cart: [], catalogo: [] };
 
+/* ---------- todo lo que se captura va en MAYÚSCULAS (excepto usuario y contraseña) ---------- */
+document.addEventListener("input", ev => {
+  const t = ev.target;
+  if (!t.matches || !t.matches('input:not([type]),input[type=text],input[type=search],textarea')) return;
+  if (t.dataset.nomayus !== undefined) return;
+  const v = t.value.toUpperCase();
+  if (v !== t.value) { const a = t.selectionStart, b = t.selectionEnd; t.value = v; try { t.setSelectionRange(a, b); } catch (e) {} }
+});
+
 /* ---------- red ---------- */
 async function rpc(fn, args) {
   const h = { "Content-Type": "application/json", apikey: CONFIG.KEY };
@@ -195,7 +204,7 @@ function portada(html) {
 function pantallaLogin(msg) {
   portada(`${false ? '<div class="err">Falta configurar la dirección de Supabase en el archivo (CONFIG).</div>' : ""}
   ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
-  <form id="f"><label>Usuario</label><input id="u" autocomplete="username" autocapitalize="none" required>
+  <form id="f"><label>Usuario</label><input id="u" data-nomayus autocomplete="username" autocapitalize="none" required>
   <label>Contraseña</label><input id="p" type="password" autocomplete="current-password" required>
   <div id="e"></div><button class="btn full" style="margin-top:14px">Entrar</button></form>
   <p style="margin:14px 0 0"><a href="#" id="olv" style="color:var(--chile)">¿Olvidaste tu contraseña?</a></p>`);
@@ -211,7 +220,7 @@ function pantallaLogin(msg) {
   $("#olv").onclick = e => { e.preventDefault(); pantallaOlvido(); };
 }
 function pantallaOlvido() {
-  portada(`<h3>Recuperar contraseña</h3><form id="f"><label>Tu usuario</label><input id="u" autocapitalize="none" required>
+  portada(`<h3>Recuperar contraseña</h3><form id="f"><label>Tu usuario</label><input id="u" data-nomayus autocapitalize="none" required>
   <div id="e"></div><button class="btn full" style="margin-top:14px">Enviar solicitud</button></form>
   <p><a href="#" id="v" style="color:var(--chile)">← Volver</a></p>`);
   $("#v").onclick = e => { e.preventDefault(); pantallaLogin(); };
@@ -522,7 +531,7 @@ async function vistaUsuarios(m) {
     <label>Nombre completo</label><input id="n" required value="${esc(u ? u.nombre : "")}">
     <label>Puesto</label><input id="pu" placeholder="Ej. Vendedor de mostrador" value="${esc(u ? u.puesto : "")}">
     <label>Celular (10 dígitos, para enviarle el acceso por WhatsApp)</label><input id="ce" type="tel" inputmode="numeric" required value="${esc(u ? u.celular : "")}">
-    ${nuevo ? `<label>Usuario (letras y números, sin espacios)</label><input id="us" required autocapitalize="none" pattern="[a-z0-9]{3,30}" title="De 3 a 30 letras minúsculas o números">` : ""}
+    ${nuevo ? `<label>Usuario (letras y números, sin espacios)</label><input id="us" data-nomayus required autocapitalize="none" pattern="[a-z0-9]{3,30}" title="De 3 a 30 letras minúsculas o números">` : ""}
     <label>Rol</label><select id="ro">${Object.entries(ROLES).map(r => `<option value="${r[0]}" ${(u ? u.rol : "vendedor") === r[0] ? "selected" : ""}>${r[1]}</option>`).join("")}</select>
     <label>Tienda base</label><select id="sb">${su.filter(s => s.activa).map(s => `<option value="${s.id}" ${(u ? u.sucursal_id : S.user.sucursal_id) === s.id ? "selected" : ""}>${esc(s.nombre)}</option>`).join("")}</select>
     <button class="btn full" style="margin-top:16px">${nuevo ? "Crear y generar acceso" : "Guardar cambios"}</button></form>`);
