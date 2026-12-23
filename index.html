@@ -294,12 +294,12 @@ async function pantallaToken(tk) {
 /* ---------- flujo después del login ---------- */
 const COBRAN = ["admin", "encargada", "cajero"];
 const TABS_ROL = {
-  admin: ["inicio", "vender", "caja", "inventario", "productos", "pedidos", "asistencia", "usuarios", "solicitudes", "tiendas"],
-  encargada: ["inicio", "vender", "caja", "inventario", "productos", "pedidos", "asistencia"],
-  cajero: ["vender", "caja"], vendedor: ["vender"], almacenista: ["inventario", "pedidos"]
+  admin: ["inicio", "vender", "caja", "historial", "inventario", "productos", "pedidos", "asistencia", "usuarios", "solicitudes", "tiendas"],
+  encargada: ["inicio", "vender", "caja", "historial", "inventario", "productos", "pedidos", "asistencia"],
+  cajero: ["vender", "caja", "historial"], vendedor: ["vender"], almacenista: ["inventario", "pedidos"]
 };
-const NOMBRE_TAB = { inicio: "Inicio", vender: "Vender", caja: "Caja", inventario: "Inventario", productos: "Productos", pedidos: "Pedidos", asistencia: "Asistencia", usuarios: "Usuarios", solicitudes: "Solicitudes", tiendas: "Tiendas" };
-const VISTA = () => ({ inicio: vistaInicio, vender: vistaVender, caja: vistaCaja, inventario: vistaInventario, productos: vistaProductos,
+const NOMBRE_TAB = { inicio: "Inicio", vender: "Vender", caja: "Caja", historial: "Historial", inventario: "Inventario", productos: "Productos", pedidos: "Pedidos", asistencia: "Asistencia", usuarios: "Usuarios", solicitudes: "Solicitudes", tiendas: "Tiendas" };
+const VISTA = () => ({ inicio: vistaInicio, vender: vistaVender, caja: vistaCaja, historial: vistaHistorial, inventario: vistaInventario, productos: vistaProductos,
   pedidos: vistaPedidos, asistencia: vistaAsistencia, usuarios: vistaUsuarios, solicitudes: vistaSolicitudes, tiendas: vistaTiendas });
 
 async function entrar() {
@@ -738,8 +738,56 @@ function cobrar(v, recargar) {
   $("#ok", h).onclick = () => accion($("#ok", h), async () => {
     const ef = $("#mt", h).value === "efectivo";
     await api("cobrar_venta", { p_venta_id: v.id, p_pagos: [{ metodo: $("#mt", h).value, monto: Number(v.total), recibido: ef ? Number($("#rec", h).value) : null }] });
-    h.cerrar(); toast("✅ Cobro registrado"); recargar();
+    h.cerrar(); toast("✅ Cobro registrado"); recargar(); mostrarTicket(v.id);
   });
+}
+
+/* ---------- ticket e historial ---------- */
+function textoTicket(t) {
+  const L = [];
+  L.push("*EL PORVENIR*", `SUCURSAL: ${t.sucursal}`, `TICKET #${t.folio}`);
+  const f = t.pagada_en || t.creada_en;
+  L.push(`FECHA: ${new Date(f).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Mexico_City" })}  HORA: ${new Date(f).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" })}`);
+  L.push(`ATENDIÓ: ${t.vendedor}${t.cajero ? " · COBRÓ: " + t.cajero : ""}`, "------------------------");
+  t.items.forEach(i => L.push(`${num(i.cantidad)} × ${i.producto} (${i.presentacion})`, `    ${money(i.precio)} c/u = ${money(i.subtotal)}`));
+  L.push("------------------------", `*TOTAL: ${money(t.total)}*`);
+  t.pagos.forEach(p => { L.push(`PAGO ${p.metodo.toUpperCase()}: ${money(p.monto)}`); if (p.recibido != null) L.push(`RECIBIDO: ${money(p.recibido)}  CAMBIO: ${money(Math.max(p.recibido - p.monto, 0))}`); });
+  if (t.nota) L.push(`NOTA: ${t.nota}`);
+  if (t.estado === "cancelada") L.push(`*** VENTA CANCELADA${t.motivo_cancelacion ? ": " + t.motivo_cancelacion : ""} ***`);
+  L.push("", "¡GRACIAS POR SU COMPRA!");
+  return L.join("\n").toUpperCase();
+}
+async function mostrarTicket(id) {
+  let t; try { t = await api("venta_ticket", { p_venta_id: id }); } catch (e) { toast(e.message, true); return; }
+  const h = hoja(`<h3>Ticket #${t.folio}${t.estado === "cancelada" ? ' <span class="chip mal">Cancelada</span>' : ""}</h3>
+  <label>WhatsApp del cliente (opcional)</label><input id="tt" inputmode="tel" placeholder="10 dígitos" data-nomayus value="${esc(t.cliente_tel || "")}">
+  <textarea id="tx" rows="14" style="font-size:.85rem;font-family:monospace;margin-top:10px">${esc(textoTicket(t))}</textarea>
+  <div class="stack" style="margin-top:12px"><a class="btn wa full" id="tw" target="_blank" rel="noopener">Enviar ticket por WhatsApp</a>
+  <button class="btn claro full" id="tc">Copiar texto</button><button class="btn claro full" id="tp">🖨️ Imprimir</button><button class="btn claro full" id="tz">Cerrar</button></div>`);
+  const tel_ = () => { const d = $("#tt", h).value.replace(/\D/g, ""); return d.length === 10 ? "52" + d : d; };
+  const link = () => { const d = tel_(); const x = encodeURIComponent($("#tx", h).value); return d.length >= 10 ? `https://wa.me/${d}?text=${x}` : `https://wa.me/?text=${x}`; };
+  const act = () => { $("#tw", h).href = link(); };
+  $("#tx", h).oninput = act; $("#tt", h).oninput = act; act();
+  $("#tw", h).addEventListener("click", () => { const d = $("#tt", h).value.replace(/\D/g, ""); if (d.length >= 10 && d !== (t.cliente_tel || "")) api("venta_cliente_tel", { p_venta_id: id, p_tel: d }).catch(() => {}); });
+  $("#tc", h).onclick = async () => { try { await navigator.clipboard.writeText($("#tx", h).value); toast("Texto copiado"); } catch (e) { $("#tx", h).select(); } };
+  $("#tp", h).onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Permite las ventanas emergentes para imprimir", true); w.document.write(`<pre style="font:14px monospace;width:280px;white-space:pre-wrap">${esc($("#tx", h).value)}</pre>`); w.document.close(); w.print(); };
+  $("#tz", h).onclick = () => h.cerrar();
+}
+function vistaHistorial(m) {
+  const cajero = S.user.rol === "cajero", hoy = hoyISO();
+  m.innerHTML = `<h2>Historial de ventas</h2>${cajero ? '<p class="muted small">Se muestran las ventas de hoy.</p>' : `<div class="row"><div class="grow"><label>Desde</label><input type="date" id="hd" value="${hoy}"></div><div class="grow"><label>Hasta</label><input type="date" id="hh" value="${hoy}"></div></div>`}
+  <div class="row" style="margin:8px 0"><input id="hf" class="grow" inputmode="numeric" placeholder="Buscar por folio" data-nomayus><button class="btn peq" id="hb">Buscar</button></div><div id="hl" class="grid"></div>`;
+  const cargar = async () => {
+    $("#hl").innerHTML = '<div class="vacio grow">Cargando…</div>';
+    let d; try { d = await api("ventas_historial", { p_desde: cajero ? null : $("#hd").value, p_hasta: cajero ? null : $("#hh").value, p_folio: $("#hf").value.trim() || null }); } catch (e) { if ($("#hl")) $("#hl").innerHTML = `<div class="err grow">${esc(e.message)}</div>`; return; }
+    if (!$("#hl")) return;
+    const tot = d.filter(v => v.estado === "pagada").reduce((a, v) => a + Number(v.total), 0);
+    $("#hl").innerHTML = (d.length ? `<div class="linea-tot grow"><span>Vendido (${d.filter(v => v.estado === "pagada").length})</span><span>${money(tot)}</span></div>` : "") + (d.length ? d.map(v => `<div class="card ${v.estado === "cancelada" ? "" : "oro"}"><div class="row between"><b class="serif">Ticket #${v.folio}</b><span class="chip ${v.estado === "pagada" ? "ok" : "mal"}">${v.estado === "pagada" ? money(v.total) : "Cancelada"}</span></div>
+      <div class="muted small">${fechaHora(v.pagada_en || v.creada_en)} · ${esc(v.sucursal)}</div><div class="muted small">Vendedor: ${esc(v.vendedor)}${v.cajero ? " · Cobró: " + esc(v.cajero) : ""}${v.metodos ? " · " + esc(v.metodos) : ""}</div>
+      <button class="btn claro peq" data-t="${v.id}" style="margin-top:8px">Ver ticket / reenviar</button></div>`).join("") : '<div class="vacio grow"><div class="e">🧾</div>No hay ventas en ese periodo.</div>');
+    $$("[data-t]", $("#hl")).forEach(b => b.onclick = () => mostrarTicket(b.dataset.t));
+  };
+  $("#hb").onclick = cargar; cargar();
 }
 
 /* ---------- inventario ---------- */
@@ -839,7 +887,7 @@ async function editorProducto(p, alCerrar) {
   const nuevo = !p; let cur = p;
   const dibujar = () => {
     const x = cur;
-    h.querySelector(".hoja").innerHTML = `<h3>${nuevo && !x ? "Nuevo producto" : esc(x.nombre)}</h3>
+    h.querySelector(".hoja").innerHTML = `<div class="row between"><h3 style="margin:0">${nuevo && !x ? "Nuevo producto" : esc(x.nombre)}</h3><button type="button" class="btn claro peq" id="vv">← Volver a productos</button></div>
     <form id="f"><label>Nombre</label><input id="n" required value="${esc(x ? x.nombre : "")}">
     <label>Categoría</label><div class="row"><select id="ca" class="grow"><option value="">Sin categoría</option>${S.cats.map(c => `<option value="${c.id}" ${x && x.categoria_id === c.id ? "selected" : ""}>${esc(c.nombre)}</option>`).join("")}</select><button type="button" class="btn claro peq" id="nc">+</button></div>
     <div class="row"><div class="grow"><label>Se vende por</label><select id="ub"><option value="kg" ${!x || x.unidad_base === "kg" ? "selected" : ""}>Kilo (granel)</option><option value="pieza" ${x && x.unidad_base === "pieza" ? "selected" : ""}>Pieza</option></select></div>
@@ -849,10 +897,11 @@ async function editorProducto(p, alCerrar) {
     ${x ? `<hr class="sep"><h3>Presentaciones y precios</h3><div id="ps"></div><button class="btn claro peq" id="ap">+ Agregar presentación</button>
     <hr class="sep"><h3>Código de barras</h3><div id="cb"></div>
     <hr class="sep"><button class="btn claro full" id="el" style="color:var(--chile)">Eliminar producto</button>` : ""}`;
+    $("#vv", h).onclick = () => h.cerrar();
     $("#nc", h).onclick = () => { const n = prompt("Nombre de la nueva categoría:"); if (!n) return; accion($("#nc", h), async () => { const id = await api("categoria_guardar", { p_id: null, p_nombre: n }); S.cats = await api("categorias_listar"); x_cat = id; dibujarMantener(id); }); };
     $("#f", h).onsubmit = ev => { ev.preventDefault(); accion($("#f button:last-child", h), async () => {
       const id = await api("producto_guardar", { p_id: x ? x.id : null, p_nombre: $("#n", h).value, p_categoria_id: $("#ca", h).value || null, p_unidad_base: $("#ub", h).value, p_stock_minimo: Number($("#sm", h).value || 0), p_activo: $("#ac", h).checked });
-      await cargarProds(); cur = S.prods.find(z => z.id === id); toast("Producto guardado"); dibujar(); }); };
+      await cargarProds(); toast("Producto guardado"); h.cerrar(); }); };
     if (x) { pintarPres(); pintarCodigo(); $("#ap", h).onclick = () => formPres(null); $("#el", h).onclick = eliminar; }
   };
   let x_cat = null;
