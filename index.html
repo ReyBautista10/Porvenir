@@ -763,8 +763,32 @@ async function mostrarTicket(id) {
   <label>WhatsApp del cliente (opcional)</label><input id="tt" inputmode="tel" placeholder="10 dígitos" data-nomayus value="${esc(t.cliente_tel || "")}">
   <textarea id="tx" rows="14" style="font-size:.85rem;font-family:monospace;margin-top:10px">${esc(textoTicket(t))}</textarea>
   <div class="stack" style="margin-top:12px"><button class="btn wa full" id="tw">Enviar ticket por WhatsApp</button>
-  <button class="btn claro full" id="tc">Copiar texto</button><button class="btn claro full" id="tp">🖨️ Imprimir</button><button class="btn claro full" id="tz">Cerrar</button></div>`);
+  <button class="btn wa full" id="ti">🖼️ Enviar ticket como imagen</button><button class="btn claro full" id="tc">Copiar texto</button><button class="btn claro full" id="tp">🖨️ Imprimir</button><button class="btn claro full" id="tz">Cerrar</button></div>`);
   const dig = () => $("#tt", h).value.replace(/\D/g, "");
+  const pedirTel = () => {
+    let d = dig();
+    if (d.length !== 10) {
+      const r = prompt("Número de WhatsApp del cliente (10 dígitos):", d); if (r === null) return null;
+      d = r.replace(/\D/g, "");
+      if (d.length !== 10) { $("#tt", h).focus(); toast("El número debe tener 10 dígitos", true); return null; }
+      $("#tt", h).value = d;
+    }
+    if (d !== (t.cliente_tel || "")) api("venta_cliente_tel", { p_venta_id: id, p_tel: d }).then(() => { t.cliente_tel = d; }).catch(() => {});
+    return d;
+  };
+  $("#ti", h).onclick = () => accion($("#ti", h), async () => {
+    const d = pedirTel(); if (!d) return;
+    const blob = await ticketImagen(t, $("#tx", h).value);
+    const file = new File([blob], `ticket-${t.folio}.png`, { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      toast(`Elige WhatsApp y el contacto ${d}`);
+      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") toast("No se pudo compartir la imagen", true); }
+    } else {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+      toast("Imagen guardada. Adjúntala en el chat que se abre");
+      window.open(`https://wa.me/52${d}`, "_blank", "noopener");
+    }
+  });
   $("#tw", h).onclick = () => {
     let d = dig();
     if (d.length !== 10) {
@@ -795,6 +819,27 @@ function vistaHistorial(m) {
     $$("[data-t]", $("#hl")).forEach(b => b.onclick = () => mostrarTicket(b.dataset.t));
   };
   $("#hb").onclick = cargar; cargar();
+}
+
+async function ticketImagen(t, texto) {
+  const lineas = texto.split("\n").slice(2).map(l => l.replace(/\*/g, ""));
+  const W = 600, P = 30, LH = 26, cab = 225;
+  const logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = LOGO; });
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = cab + lineas.length * LH + 40;
+  const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, cv.height);
+  x.fillStyle = "#7a1616"; x.fillRect(0, 0, W, 6);
+  let y = 20;
+  if (logo) { const h = 90, w = logo.width / logo.height * h; x.drawImage(logo, (W - w) / 2, y, w, h); }
+  x.textAlign = "center"; x.fillStyle = "#7a1616"; x.font = "bold 30px Georgia, serif"; x.fillText("EL PORVENIR", W / 2, y + 130);
+  x.fillStyle = "#333"; x.font = "bold 20px sans-serif"; x.fillText(`SUCURSAL ${t.sucursal}`.toUpperCase(), W / 2, y + 160);
+  x.textAlign = "left"; y = cab;
+  lineas.forEach(l => {
+    const fuerte = /^(TOTAL|TICKET|¡GRACIAS|\*\*\*)/.test(l);
+    x.font = (fuerte ? "bold " : "") + "19px monospace"; x.fillStyle = /CANCELADA/.test(l) ? "#b00020" : "#222";
+    if (/^-+$/.test(l)) { x.fillStyle = "#bbb"; x.fillRect(P, y - 8, W - 2 * P, 1); } else x.fillText(l, P, y);
+    y += LH;
+  });
+  return await new Promise(r => cv.toBlob(r, "image/png"));
 }
 
 /* ---------- inventario ---------- */
@@ -847,7 +892,7 @@ async function vistaInventario(m) {
 /* ---------- productos, precios y códigos ---------- */
 async function vistaProductos(m) {
   const adm = S.user.rol === "admin";
-  m.innerHTML = `<div class="row between wrap"><h2>Productos y precios</h2>${adm ? `<button class="btn" id="np">+ Nuevo producto</button>` : ""}</div>
+  m.innerHTML = `<div class="row between wrap"><h2>Productos y precios</h2>${true ? `<button class="btn" id="np">+ Nuevo producto</button>` : ""}</div>
   <div class="card"><input id="bq" type="search" placeholder="🔍 Buscar producto…">
   <div class="row" style="margin-top:8px"><select id="fc" class="grow"></select><select id="ff" style="width:140px"><option value="">Todos</option><option value="sp">Sin precio</option><option value="sc">Sin código</option></select></div>
   ${adm ? `<div class="row wrap" style="margin-top:10px"><button class="btn oro peq" id="et">🖨️ Etiquetas de código de barras</button><button class="btn claro peq" id="gt">Generar códigos faltantes</button></div>` : ""}</div>
@@ -859,19 +904,19 @@ async function vistaProductos(m) {
     if (!$("#bq")) return;
     const q = $("#bq").value.trim().toLowerCase(), cat = $("#fc").value, f = $("#ff").value;
     const sp = p => !p.presentaciones.some(x => x.activa);
-    const l = S.prods.filter(p => (adm || p.activo) && (!q || p.nombre.toLowerCase().includes(q)) && (!cat || p.categoria_id === cat) && (!f || (f === "sp" ? sp(p) : !p.codigo_barras)));
+    const l = S.prods.filter(p =>  (!q || p.nombre.toLowerCase().includes(q)) && (!cat || p.categoria_id === cat) && (!f || (f === "sp" ? sp(p) : !p.codigo_barras)));
     $("#pl").innerHTML = l.length ? `<div class="grid">${l.slice(0, 150).map(p => `<div class="card"><div class="row between"><b>${esc(p.nombre)}</b>
       ${!p.activo ? '<span class="chip gris">Inactivo</span>' : sp(p) ? '<span class="chip av">Sin precio</span>' : ""}</div>
       <div class="muted small">${esc(p.categoria || "Sin categoría")} · ${p.unidad_base === "kg" ? "por kg" : "por pieza"}${p.codigo_barras ? ` · 🏷️ ${esc(p.codigo_barras)}` : ""}</div>
       <div class="small" style="margin:6px 0">${p.presentaciones.map(x => `<span class="chip ${x.activa ? "ok" : "gris"}">${esc(x.nombre)} ${x.activa ? money(x.precio) : "—"}</span>`).join(" ") || '<span class="muted">Sin presentaciones</span>'}</div>
-      <button class="btn claro peq" data-e="${p.id}">${adm ? "Editar" : "Modificar precios"}</button></div>`).join("")}</div>${l.length > 150 ? `<p class="muted small">Mostrando 150 de ${l.length}. Usa el buscador.</p>` : ""}`
+      <button class="btn claro peq" data-e="${p.id}">Editar</button></div>`).join("")}</div>${l.length > 150 ? `<p class="muted small">Mostrando 150 de ${l.length}. Usa el buscador.</p>` : ""}`
       : `<div class="vacio"><div class="e">🌶️</div>No hay productos con ese filtro.</div>`;
-    $$("[data-e]").forEach(b => b.onclick = () => { const p = S.prods.find(x => x.id === b.dataset.e); adm ? editorProducto(p, refrescar) : editorPrecios(p, refrescar); });
+    $$("[data-e]").forEach(b => b.onclick = () => { const p = S.prods.find(x => x.id === b.dataset.e); editorProducto(p, refrescar); });
   };
   const refrescar = async () => { await cargarProds(); pintar(); };
   ["bq", "fc", "ff"].forEach(i => $("#" + i).oninput = pintar); $("#fc").onchange = pintar; $("#ff").onchange = pintar;
+  $("#np").onclick = () => editorProducto(null, refrescar);
   if (adm) {
-    $("#np").onclick = () => editorProducto(null, refrescar);
     $("#gt").onclick = () => accion($("#gt"), async () => { const n = await api("codigos_generar_todos"); toast(n ? `Se generaron ${n} códigos` : "Todos los productos ya tienen código"); refrescar(); });
     $("#et").onclick = () => formEtiquetas(refrescar);
   }
@@ -880,7 +925,18 @@ async function vistaProductos(m) {
 function editorPrecios(p, alCerrar) {
   const h = hoja(`<h3>${esc(p.nombre)}</h3><p class="muted small">Cambia los precios y guarda. La presentación se activa sola al ponerle precio.</p>
   ${p.presentaciones.map(x => `<label>${esc(x.nombre)} ${x.tipo === "mayoreo" ? "(mayoreo)" : ""}</label><input type="number" inputmode="decimal" min="0" step="0.5" data-x="${x.id}" data-o="${x.precio}" value="${Number(x.precio) ? x.precio : ""}" placeholder="Sin precio">`).join("") || '<p class="muted">Este producto no tiene presentaciones.</p>'}
+  <button class="btn claro full" id="npz" style="margin-top:12px">+ Agregar presentación</button>
   <button class="btn full" id="ok" style="margin-top:14px">Guardar precios</button>`, alCerrar);
+  $("#npz", h).onclick = () => {
+    const g = hoja(`<h3>Nueva presentación de ${esc(p.nombre)}</h3><form id="g"><label>Nombre (ej. 1/4 KG, BULTO 25 KG)</label><input id="pn" required>
+    <div class="row"><div class="grow"><label>Cantidad (${p.unidad_base === "kg" ? "kg" : "piezas"})</label><input id="pc" type="number" step="0.001" min="0.001" required></div>
+    <div class="grow"><label>Precio</label><input id="pp" type="number" step="0.5" min="0"></div></div>
+    <label>Tipo</label><select id="pt"><option value="menudeo">Menudeo</option><option value="mayoreo">Mayoreo</option></select>
+    <button class="btn full" style="margin-top:14px">Guardar presentación</button></form>`);
+    $("#g", g).onsubmit = ev => { ev.preventDefault(); accion($("#g button", g), async () => {
+      await api("presentacion_guardar", { p_id: null, p_producto_id: p.id, p_nombre: $("#pn", g).value, p_cantidad_base: Number($("#pc", g).value), p_precio: $("#pp", g).value === "" ? 0 : Number($("#pp", g).value), p_tipo: $("#pt", g).value, p_activa: true });
+      g.cerrar(); h.cerrar(); toast("Presentación agregada"); }); };
+  };
   $("#ok", h).onclick = () => accion($("#ok", h), async () => {
     let n = 0;
     for (const i of $$("input[data-x]", h)) {
@@ -902,14 +958,14 @@ async function editorProducto(p, alCerrar) {
     <label class="row" style="margin:12px 0 0"><input type="checkbox" id="ac" style="width:auto" ${!x || x.activo ? "checked" : ""}> Producto activo</label>
     <button class="btn full" style="margin-top:14px">${x ? "Guardar datos" : "Crear producto"}</button></form>
     ${x ? `<hr class="sep"><h3>Presentaciones y precios</h3><div id="ps"></div><button class="btn claro peq" id="ap">+ Agregar presentación</button>
-    <hr class="sep"><h3>Código de barras</h3><div id="cb"></div>
-    <hr class="sep"><button class="btn claro full" id="el" style="color:var(--chile)">Eliminar producto</button>` : ""}`;
+    ${S.user.rol === "admin" ? `<hr class="sep"><h3>Código de barras</h3><div id="cb"></div>
+    <hr class="sep"><button class="btn claro full" id="el" style="color:var(--chile)">Eliminar producto</button>` : ""}` : ""}`;
     $("#vv", h).onclick = () => h.cerrar();
     $("#nc", h).onclick = () => { const n = prompt("Nombre de la nueva categoría:"); if (!n) return; accion($("#nc", h), async () => { const id = await api("categoria_guardar", { p_id: null, p_nombre: n }); S.cats = await api("categorias_listar"); x_cat = id; dibujarMantener(id); }); };
     $("#f", h).onsubmit = ev => { ev.preventDefault(); accion($("#f button:last-child", h), async () => {
       const id = await api("producto_guardar", { p_id: x ? x.id : null, p_nombre: $("#n", h).value, p_categoria_id: $("#ca", h).value || null, p_unidad_base: $("#ub", h).value, p_stock_minimo: Number($("#sm", h).value || 0), p_activo: $("#ac", h).checked });
-      await cargarProds(); toast("Producto guardado"); h.cerrar(); }); };
-    if (x) { pintarPres(); pintarCodigo(); $("#ap", h).onclick = () => formPres(null); $("#el", h).onclick = eliminar; }
+      await cargarProds(); toast("Producto guardado"); h.cerrar(); if (!x && S.user.rol !== "admin") { const np = S.prods.find(z => z.id === id); if (np) editorPrecios(np, alCerrar); } }); };
+    if (x) { pintarPres(); $("#ap", h).onclick = () => formPres(null); if (S.user.rol === "admin") { pintarCodigo(); $("#el", h).onclick = eliminar; } }
   };
   let x_cat = null;
   const dibujarMantener = id => { const v = { n: $("#n", h).value, ub: $("#ub", h).value, sm: $("#sm", h).value, ac: $("#ac", h).checked }; dibujar(); $("#ca", h).value = id; $("#n", h).value = v.n; $("#ub", h).value = v.ub; $("#sm", h).value = v.sm; $("#ac", h).checked = v.ac; };
@@ -928,11 +984,11 @@ async function editorProducto(p, alCerrar) {
     <div class="grow"><label>Precio</label><input id="pp" type="number" step="0.5" min="0" value="${z && Number(z.precio) ? z.precio : ""}"></div></div>
     <label>Tipo</label><select id="pt"><option value="menudeo" ${!z || z.tipo === "menudeo" ? "selected" : ""}>Menudeo</option><option value="mayoreo" ${z && z.tipo === "mayoreo" ? "selected" : ""}>Mayoreo</option></select>
     <label class="row" style="margin:12px 0 0"><input type="checkbox" id="pa" style="width:auto" ${!z || z.activa ? "checked" : ""}> Activa (se muestra al vender; requiere precio)</label>
-    <button class="btn full" style="margin-top:14px">Guardar</button>${z ? `<button type="button" class="btn claro full" id="px" style="margin-top:8px;color:var(--chile)">Eliminar presentación</button>` : ""}</form>`);
+    <button class="btn full" style="margin-top:14px">Guardar</button>${z && S.user.rol === "admin" ? `<button type="button" class="btn claro full" id="px" style="margin-top:8px;color:var(--chile)">Eliminar presentación</button>` : ""}</form>`);
     $("#g", g).onsubmit = ev => { ev.preventDefault(); accion($("#g button", g), async () => {
       await api("presentacion_guardar", { p_id: z ? z.id : null, p_producto_id: cur.id, p_nombre: $("#pn", g).value, p_cantidad_base: Number($("#pc", g).value), p_precio: $("#pp", g).value === "" ? 0 : Number($("#pp", g).value), p_tipo: $("#pt", g).value, p_activa: $("#pa", g).checked });
       await cargarProds(); cur = S.prods.find(q => q.id === cur.id); g.cerrar(); pintarPres(); }); };
-    if (z) $("#px", g).onclick = () => { if (!confirm("¿Eliminar esta presentación?")) return; accion($("#px", g), async () => {
+    if (z && $("#px", g)) $("#px", g).onclick = () => { if (!confirm("¿Eliminar esta presentación?")) return; accion($("#px", g), async () => {
       const r = await api("presentacion_eliminar", { p_id: z.id }); await cargarProds(); cur = S.prods.find(q => q.id === cur.id); g.cerrar(); pintarPres(); toast(r === "eliminada" ? "Presentación eliminada" : "Presentación desactivada (tiene ventas)"); }); };
   }
   function pintarCodigo() {
