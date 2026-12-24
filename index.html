@@ -762,13 +762,20 @@ async function mostrarTicket(id) {
   const h = hoja(`<h3>Ticket #${t.folio}${t.estado === "cancelada" ? ' <span class="chip mal">Cancelada</span>' : ""}</h3>
   <label>WhatsApp del cliente (opcional)</label><input id="tt" inputmode="tel" placeholder="10 dígitos" data-nomayus value="${esc(t.cliente_tel || "")}">
   <textarea id="tx" rows="14" style="font-size:.85rem;font-family:monospace;margin-top:10px">${esc(textoTicket(t))}</textarea>
-  <div class="stack" style="margin-top:12px"><a class="btn wa full" id="tw" target="_blank" rel="noopener">Enviar ticket por WhatsApp</a>
+  <div class="stack" style="margin-top:12px"><button class="btn wa full" id="tw">Enviar ticket por WhatsApp</button>
   <button class="btn claro full" id="tc">Copiar texto</button><button class="btn claro full" id="tp">🖨️ Imprimir</button><button class="btn claro full" id="tz">Cerrar</button></div>`);
-  const tel_ = () => { const d = $("#tt", h).value.replace(/\D/g, ""); return d.length === 10 ? "52" + d : d; };
-  const link = () => { const d = tel_(); const x = encodeURIComponent($("#tx", h).value); return d.length >= 10 ? `https://wa.me/${d}?text=${x}` : `https://wa.me/?text=${x}`; };
-  const act = () => { $("#tw", h).href = link(); };
-  $("#tx", h).oninput = act; $("#tt", h).oninput = act; act();
-  $("#tw", h).addEventListener("click", () => { const d = $("#tt", h).value.replace(/\D/g, ""); if (d.length >= 10 && d !== (t.cliente_tel || "")) api("venta_cliente_tel", { p_venta_id: id, p_tel: d }).catch(() => {}); });
+  const dig = () => $("#tt", h).value.replace(/\D/g, "");
+  $("#tw", h).onclick = () => {
+    let d = dig();
+    if (d.length !== 10) {
+      const r = prompt("Número de WhatsApp del cliente (10 dígitos):", d); if (r === null) return;
+      d = r.replace(/\D/g, "");
+      if (d.length !== 10) { $("#tt", h).focus(); return toast("El número debe tener 10 dígitos", true); }
+      $("#tt", h).value = d;
+    }
+    if (d !== (t.cliente_tel || "")) api("venta_cliente_tel", { p_venta_id: id, p_tel: d }).then(() => { t.cliente_tel = d; }).catch(() => {});
+    window.open(`https://wa.me/52${d}?text=${encodeURIComponent($("#tx", h).value)}`, "_blank", "noopener");
+  };
   $("#tc", h).onclick = async () => { try { await navigator.clipboard.writeText($("#tx", h).value); toast("Texto copiado"); } catch (e) { $("#tx", h).select(); } };
   $("#tp", h).onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Permite las ventanas emergentes para imprimir", true); w.document.write(`<pre style="font:14px monospace;width:280px;white-space:pre-wrap">${esc($("#tx", h).value)}</pre>`); w.document.close(); w.print(); };
   $("#tz", h).onclick = () => h.cerrar();
