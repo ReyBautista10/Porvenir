@@ -793,7 +793,7 @@ async function mostrarTicket(id) {
       $("#tt", h).value = d;
     }
     if (d !== (t.cliente_tel || "")) api("venta_cliente_tel", { p_venta_id: id, p_tel: d }).then(() => { t.cliente_tel = d; }).catch(() => {});
-    window.open(`https://wa.me/52${d}?text=${encodeURIComponent($("#tx", h).value)}`, "_blank", "noopener");
+    window.open(`https://wa.me/52${d}?text=${encodeURIComponent("¡Gracias por su compra!")}`, "_blank", "noopener");
   };
   $("#tc", h).onclick = async () => { try { await navigator.clipboard.writeText($("#tx", h).value); toast("Texto copiado"); } catch (e) { $("#tx", h).select(); } };
   $("#tp", h).onclick = () => { const w = window.open("", "_blank"); if (!w) return toast("Permite las ventanas emergentes para imprimir", true); w.document.write(`<pre style="font:14px monospace;width:280px;white-space:pre-wrap">${esc($("#tx", h).value)}</pre>`); w.document.close(); w.print(); };
@@ -817,8 +817,16 @@ function vistaHistorial(m) {
 }
 
 async function ticketImagen(t, texto) {
-  const lineas = texto.split("\n").slice(2).map(l => l.replace(/\*/g, ""));
   const W = 600, P = 30, LH = 26, cab = 225;
+  const m = document.createElement("canvas").getContext("2d"); m.font = "19px monospace";
+  const lineas = [];
+  texto.split("\n").slice(2).forEach(l0 => {
+    const l = l0.replace(/\*/g, "");
+    if (m.measureText(l).width <= W - 2 * P) { lineas.push(l); return; }
+    const sangria = /^\s/.test(l) ? "" : "  "; let cur = "";
+    l.split(" ").forEach(w => { const t2 = cur ? cur + " " + w : w; if (m.measureText(t2).width > W - 2 * P && cur) { lineas.push(cur); cur = sangria + w; } else cur = t2; });
+    if (cur) lineas.push(cur);
+  });
   const logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = LOGO; });
   const cv = document.createElement("canvas"); cv.width = W; cv.height = cab + lineas.length * LH + 40;
   const x = cv.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, W, cv.height);
