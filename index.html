@@ -763,7 +763,7 @@ async function mostrarTicket(id) {
   <label>WhatsApp del cliente (opcional)</label><input id="tt" inputmode="tel" placeholder="10 dígitos" data-nomayus value="${esc(t.cliente_tel || "")}">
   <textarea id="tx" rows="14" style="font-size:.85rem;font-family:monospace;margin-top:10px">${esc(textoTicket(t))}</textarea>
   <div class="stack" style="margin-top:12px"><button class="btn wa full" id="tw">Enviar ticket por WhatsApp</button>
-  <button class="btn wa full" id="ti">🖼️ Enviar ticket como imagen</button><button class="btn claro full" id="tc">Copiar texto</button><button class="btn claro full" id="tp">🖨️ Imprimir</button><button class="btn claro full" id="tz">Cerrar</button></div>`);
+  <button class="btn wa full" id="ti">🖼️ Descargar ticket como imagen</button><button class="btn claro full" id="tc">Copiar texto</button><button class="btn claro full" id="tp">🖨️ Imprimir</button><button class="btn claro full" id="tz">Cerrar</button></div>`);
   const dig = () => $("#tt", h).value.replace(/\D/g, "");
   const pedirTel = () => {
     let d = dig();
@@ -779,15 +779,10 @@ async function mostrarTicket(id) {
   $("#ti", h).onclick = () => accion($("#ti", h), async () => {
     const d = pedirTel(); if (!d) return;
     const blob = await ticketImagen(t, $("#tx", h).value);
-    const file = new File([blob], `ticket-${t.folio}.png`, { type: "image/png" });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      toast(`Elige WhatsApp y el contacto ${d}`);
-      try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") toast("No se pudo compartir la imagen", true); }
-    } else {
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-      toast("Imagen guardada. Adjúntala en el chat que se abre");
-      window.open(`https://wa.me/52${d}`, "_blank", "noopener");
-    }
+    const nombre = `ticket-${t.folio}.png`;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    toast(`Ticket descargado: ${nombre}. Adjúntalo en el WhatsApp del cliente (${d})`);
   });
   $("#tw", h).onclick = () => {
     let d = dig();
