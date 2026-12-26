@@ -501,6 +501,9 @@ async function enviarBajoInventario() {
   t += l.length ? l.map(p => `- ${p.nombre}: ${num(p.stock)} KG (ALMACÉN: ${num(p.stock_general)} KG)`).join("\n") : "NINGÚN PRODUCTO CON BAJO INVENTARIO.";
   mostrarReporte("Bajo inventario", t);
 }
+/* precio con centavos: la línea se redondea a pesos enteros (.50 sube) */
+const TELS_NEGOCIO = "951 136 4563 / 951 181 4950";
+const subLinea = (c, p) => Math.round(p * 100) % 100 !== 0 ? Math.floor(c * p + 0.5) : c * p;
 
 /* ---------- código de barras: dibujo y escáner ---------- */
 const BL = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
@@ -581,7 +584,7 @@ async function vistaVender(m) {
     $$(".pbtn", $("#lista")).forEach(b => b.onclick = () => agregar(b.dataset.p, b.dataset.x));
   };
   const barra = () => {
-    const n = S.cart.reduce((s, i) => s + i.cant, 0), t = S.cart.reduce((s, i) => s + i.cant * i.precio, 0);
+    const n = S.cart.reduce((s, i) => s + i.cant, 0), t = S.cart.reduce((s, i) => s + subLinea(i.cant, i.precio), 0);
     $("#barra").classList.toggle("hide", !n); $("#ver").textContent = `🛒 Ver pedido (${n}) · ${money(t)}`;
   };
   function agregar(pid, xid, cerrar) {
@@ -608,7 +611,7 @@ function verPedido(alCambiar) {
   const puedeCobrar = COBRAN.includes(S.user.rol);
   const h = hoja(`<div id="c"></div>`);
   const pintar = () => {
-    const t = S.cart.reduce((s, i) => s + i.cant * i.precio, 0);
+    const t = S.cart.reduce((s, i) => s + subLinea(i.cant, i.precio), 0);
     if (!S.cart.length) { h.cerrar(); alCambiar(); return; }
     $("#c", h).innerHTML = `<h3>Pedido</h3>${S.cart.map((i, k) => `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--linea)">
       <div class="grow"><b>${esc(i.nombre)}</b><br><span class="muted small">${esc(i.pres)} · ${money(i.precio)}</span></div>
@@ -745,7 +748,7 @@ function cobrar(v, recargar) {
 /* ---------- ticket e historial ---------- */
 function textoTicket(t) {
   const L = [];
-  L.push("*EL PORVENIR*", `SUCURSAL: ${t.sucursal}`, `TICKET #${t.folio}`);
+  L.push("*EL PORVENIR*", `SUCURSAL: ${t.sucursal}`, `TEL: ${TELS_NEGOCIO}`, `TICKET #${t.folio}`);
   const f = t.pagada_en || t.creada_en;
   L.push(`FECHA: ${new Date(f).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Mexico_City" })}  HORA: ${new Date(f).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" })}`);
   L.push(`ATENDIÓ: ${t.vendedor}${t.cajero ? " · COBRÓ: " + t.cajero : ""}`, "------------------------");
@@ -817,10 +820,10 @@ function vistaHistorial(m) {
 }
 
 async function ticketImagen(t, texto) {
-  const W = 600, P = 30, LH = 26, cab = 225;
+  const W = 600, P = 30, LH = 26, cab = 250;
   const m = document.createElement("canvas").getContext("2d"); m.font = "19px monospace";
   const lineas = [];
-  texto.split("\n").slice(2).forEach(l0 => {
+  texto.split("\n").slice(3).forEach(l0 => {
     const l = l0.replace(/\*/g, "");
     if (m.measureText(l).width <= W - 2 * P) { lineas.push(l); return; }
     const sangria = /^\s/.test(l) ? "" : "  "; let cur = "";
@@ -835,6 +838,7 @@ async function ticketImagen(t, texto) {
   if (logo) { const h = 90, w = logo.width / logo.height * h; x.drawImage(logo, (W - w) / 2, y, w, h); }
   x.textAlign = "center"; x.fillStyle = "#7a1616"; x.font = "bold 30px Georgia, serif"; x.fillText("EL PORVENIR", W / 2, y + 130);
   x.fillStyle = "#333"; x.font = "bold 20px sans-serif"; x.fillText(`SUCURSAL ${t.sucursal}`.toUpperCase(), W / 2, y + 160);
+  x.font = "18px sans-serif"; x.fillText(`TEL: ${TELS_NEGOCIO}`, W / 2, y + 188);
   x.textAlign = "left"; y = cab;
   lineas.forEach(l => {
     const fuerte = /^(TOTAL|TICKET|¡GRACIAS|\*\*\*)/.test(l);
