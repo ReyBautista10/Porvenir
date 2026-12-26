@@ -503,7 +503,9 @@ async function enviarBajoInventario() {
 }
 /* precio con centavos: la línea se redondea a pesos enteros (.50 sube) */
 const TELS_NEGOCIO = "951 136 4563 / 951 181 4950";
-const subLinea = (c, p) => Math.round(p * 100) % 100 !== 0 ? Math.floor(c * p + 0.5) : c * p;
+const conCent = p => Math.round(p * 100) % 100 !== 0;
+const precioVista = p => conCent(p) ? Math.floor(Number(p) + 0.5) : Number(p);
+const subLinea = (c, p) => conCent(p) ? Math.floor(c * p + 0.5) : c * p;
 
 /* ---------- código de barras: dibujo y escáner ---------- */
 const BL = ["0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011"];
@@ -579,7 +581,7 @@ async function vistaVender(m) {
     const lst = S.catalogo.filter(p => !q || p.nombre.toLowerCase().includes(q));
     $("#lista").innerHTML = lst.length ? lst.map(p => `<div class="card prod"><div class="row between"><h3>${esc(p.nombre)}</h3>
       ${Number(p.stock) <= 0 ? '<span class="chip av">Sin existencia</span>' : ""}</div><div class="pres">
-      ${p.presentaciones.map(x => `<button class="pbtn ${x.tipo === "mayoreo" ? "mayoreo" : ""}" data-p="${p.id}" data-x="${x.id}"><b>${esc(x.nombre)}</b><span>${money(x.precio)}</span>${x.tipo === "mayoreo" ? "<br><small class='muted'>mayoreo</small>" : ""}</button>`).join("")}
+      ${p.presentaciones.map(x => `<button class="pbtn ${x.tipo === "mayoreo" ? "mayoreo" : ""}" data-p="${p.id}" data-x="${x.id}"><b>${esc(x.nombre)}</b><span>${money(precioVista(x.precio))}</span>${x.tipo === "mayoreo" ? "<br><small class='muted'>mayoreo</small>" : ""}</button>`).join("")}
       </div></div>`).join("") : `<div class="vacio grow"><div class="e">🌶️</div>${S.catalogo.length ? "No encontré ese producto." : "Aún no hay productos con precio. Pide a la encargada o al administrador que carguen los precios."}</div>`;
     $$(".pbtn", $("#lista")).forEach(b => b.onclick = () => agregar(b.dataset.p, b.dataset.x));
   };
@@ -594,7 +596,7 @@ async function vistaVender(m) {
     barra(); toast(`${p.nombre} · ${x.nombre} agregado`); if (cerrar) cerrar();
   }
   function elegir(p) {
-    const h = hoja(`<h3>${esc(p.nombre)}</h3><p class="muted small">Elige la presentación:</p><div class="pres">${p.presentaciones.map(x => `<button class="pbtn ${x.tipo === "mayoreo" ? "mayoreo" : ""}" data-x="${x.id}"><b>${esc(x.nombre)}</b><span>${money(x.precio)}</span></button>`).join("")}</div>`);
+    const h = hoja(`<h3>${esc(p.nombre)}</h3><p class="muted small">Elige la presentación:</p><div class="pres">${p.presentaciones.map(x => `<button class="pbtn ${x.tipo === "mayoreo" ? "mayoreo" : ""}" data-x="${x.id}"><b>${esc(x.nombre)}</b><span>${money(precioVista(x.precio))}</span></button>`).join("")}</div>`);
     $$(".pbtn", h).forEach(b => b.onclick = () => agregar(p.id, b.dataset.x, h.cerrar));
   }
   const porCodigo = c => {
@@ -614,7 +616,7 @@ function verPedido(alCambiar) {
     const t = S.cart.reduce((s, i) => s + subLinea(i.cant, i.precio), 0);
     if (!S.cart.length) { h.cerrar(); alCambiar(); return; }
     $("#c", h).innerHTML = `<h3>Pedido</h3>${S.cart.map((i, k) => `<div class="row between" style="padding:8px 0;border-bottom:1px solid var(--linea)">
-      <div class="grow"><b>${esc(i.nombre)}</b><br><span class="muted small">${esc(i.pres)} · ${money(i.precio)}</span></div>
+      <div class="grow"><b>${esc(i.nombre)}</b><br><span class="muted small">${esc(i.pres)} · ${conCent(i.precio) ? (i.cant > 1 ? `${i.cant} = ` : "") + money(subLinea(i.cant, i.precio)) : money(i.precio)}</span></div>
       <div class="qty"><button data-k="${k}" data-d="-1">−</button><b>${i.cant}</b><button data-k="${k}" data-d="1">+</button></div></div>`).join("")}
       <div class="linea-tot" style="margin:12px 0"><span>Total</span><span>${money(t)}</span></div>
       <label>Nota (opcional)</label><input id="nota" maxlength="120" placeholder="Ej. cliente de la camioneta azul">
@@ -752,7 +754,7 @@ function textoTicket(t) {
   const f = t.pagada_en || t.creada_en;
   L.push(`FECHA: ${new Date(f).toLocaleDateString("es-MX", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Mexico_City" })}  HORA: ${new Date(f).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", timeZone: "America/Mexico_City" })}`);
   L.push(`ATENDIÓ: ${t.vendedor}${t.cajero ? " · COBRÓ: " + t.cajero : ""}`, "------------------------");
-  t.items.forEach(i => L.push(`${num(i.cantidad)} × ${i.producto} (${i.presentacion})`, `    ${money(i.precio)} c/u = ${money(i.subtotal)}`));
+  t.items.forEach(i => L.push(`${num(i.cantidad)} × ${i.producto} (${i.presentacion})`, (Math.round(i.precio * 100) % 100 !== 0 && Number(i.cantidad) !== 1) ? `    = ${money(i.subtotal)}` : `    ${money(Math.round(i.precio * 100) % 100 !== 0 ? i.subtotal : i.precio)} c/u = ${money(i.subtotal)}`));
   L.push("------------------------", `*TOTAL: ${money(t.total)}*`);
   t.pagos.forEach(p => { L.push(`PAGO ${p.metodo.toUpperCase()}: ${money(p.monto)}`); if (p.recibido != null) L.push(`RECIBIDO: ${money(p.recibido)}  CAMBIO: ${money(Math.max(p.recibido - p.monto, 0))}`); });
   if (t.nota) L.push(`NOTA: ${t.nota}`);
