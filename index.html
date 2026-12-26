@@ -516,7 +516,7 @@ function tierMonto(p, monto) {   // misma regla que el servidor: la presentació
   const l = p.presentaciones.filter(x => x.tipo === "menudeo" && Number(x.precio) > 0).sort((a, b) => a.cantidad_base - b.cantidad_base);
   if (!l.length) return null;
   const x = [...l].reverse().find(y => Number(y.precio) <= monto) || l[0];
-  return { x, rate: Number(x.precio) / Number(x.cantidad_base), peso: Math.round(monto * Number(x.cantidad_base) / Number(x.precio) * 1000) / 1000 };
+  return { x, rate: Number(x.precio) / Number(x.cantidad_base), peso: Math.floor(monto * Number(x.cantidad_base) / Number(x.precio) * 200 + 1e-9) / 200 };   // báscula de 5 en 5 g, hacia abajo
 }
 const kgTxt = c => Number(c).toLocaleString("es-MX", { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + " kg";
 
@@ -893,7 +893,7 @@ function capturarMonto(p, actual, alAceptar) {
   const val = () => Math.round((Number($("#pm", h).value) || 0) * 100) / 100;
   const ver = () => { const m = val(), t = m > 0 ? tierMonto(p, m) : null; $("#pw", h).textContent = t ? `${gTxt(t.peso)} de ${p.nombre}` : "—"; $("#pr", h).textContent = t ? `Se usa el precio de ${t.x.nombre} (${money(t.rate)} por kg)` : "Escribe el monto"; };
   $("#pm", h).oninput = ver; ver(); setTimeout(() => $("#pm", h).focus(), 50);
-  $("#po", h).onclick = () => { const m = val(); if (m <= 0) return toast("Escribe el monto", true); if (m > 100000) return toast("Monto demasiado grande", true); h.cerrar(); alAceptar(m); };
+  $("#po", h).onclick = () => { const m = val(); if (m <= 0) return toast("Escribe el monto", true); const tt = tierMonto(p, m); if (!tt || tt.peso <= 0) return toast("El monto es menor a 5 g", true); if (m > 100000) return toast("Monto demasiado grande", true); h.cerrar(); alAceptar(m); };
 }
 
 /* ---------- inventario ---------- */
