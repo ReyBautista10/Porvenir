@@ -949,7 +949,7 @@ async function vistaProductos(m) {
   m.innerHTML = `<div class="row between wrap"><h2>Productos y precios</h2>${true ? `<button class="btn" id="np">+ Nuevo producto</button>` : ""}</div>
   <div class="card"><input id="bq" type="search" placeholder="🔍 Buscar producto…">
   <div class="row" style="margin-top:8px"><select id="fc" class="grow"></select><select id="ff" style="width:140px"><option value="">Todos</option><option value="sp">Sin precio</option><option value="sc">Sin código</option></select></div>
-  ${adm ? `<div class="row wrap" style="margin-top:10px"><button class="btn oro peq" id="et">🖨️ Etiquetas de código de barras</button><button class="btn claro peq" id="gt">Generar códigos faltantes</button></div>` : ""}</div>
+  ${true ? `<div class="row wrap" style="margin-top:10px"><button class="btn oro peq" id="et">🖨️ Etiquetas de código de barras</button><button class="btn claro peq" id="gt">Generar códigos faltantes</button></div>` : ""}</div>
   <div id="pl"><p class="muted">Cargando…</p></div>`;
   try { await cargarProds(); } catch (e) { if ($("#pl")) $("#pl").innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   if (!$("#fc")) return;
@@ -970,7 +970,7 @@ async function vistaProductos(m) {
   const refrescar = async () => { await cargarProds(); pintar(); };
   ["bq", "fc", "ff"].forEach(i => $("#" + i).oninput = pintar); $("#fc").onchange = pintar; $("#ff").onchange = pintar;
   $("#np").onclick = () => editorProducto(null, refrescar);
-  if (adm) {
+  {
     $("#gt").onclick = () => accion($("#gt"), async () => { const n = await api("codigos_generar_todos"); toast(n ? `Se generaron ${n} códigos` : "Todos los productos ya tienen código"); refrescar(); });
     $("#et").onclick = () => formEtiquetas(refrescar);
   }
@@ -1012,14 +1012,14 @@ async function editorProducto(p, alCerrar) {
     <label class="row" style="margin:12px 0 0"><input type="checkbox" id="ac" style="width:auto" ${!x || x.activo ? "checked" : ""}> Producto activo</label>
     <button class="btn full" style="margin-top:14px">${x ? "Guardar datos" : "Crear producto"}</button></form>
     ${x ? `<hr class="sep"><h3>Presentaciones y precios</h3><div id="ps"></div><button class="btn claro peq" id="ap">+ Agregar presentación</button>
-    ${S.user.rol === "admin" ? `<hr class="sep"><h3>Código de barras</h3><div id="cb"></div>
-    <hr class="sep"><button class="btn claro full" id="el" style="color:var(--chile)">Eliminar producto</button>` : ""}` : ""}`;
+    <hr class="sep"><h3>Código de barras</h3><div id="cb"></div>
+    ${S.user.rol === "admin" ? `<hr class="sep"><button class="btn claro full" id="el" style="color:var(--chile)">Eliminar producto</button>` : ""}` : ""}`;
     $("#vv", h).onclick = () => h.cerrar();
     $("#nc", h).onclick = () => { const n = prompt("Nombre de la nueva categoría:"); if (!n) return; accion($("#nc", h), async () => { const id = await api("categoria_guardar", { p_id: null, p_nombre: n }); S.cats = await api("categorias_listar"); x_cat = id; dibujarMantener(id); }); };
     $("#f", h).onsubmit = ev => { ev.preventDefault(); accion($("#f button:last-child", h), async () => {
       const id = await api("producto_guardar", { p_id: x ? x.id : null, p_nombre: $("#n", h).value, p_categoria_id: $("#ca", h).value || null, p_unidad_base: $("#ub", h).value, p_stock_minimo: Number($("#sm", h).value || 0), p_activo: $("#ac", h).checked });
       await cargarProds(); toast("Producto guardado"); h.cerrar(); if (!x && S.user.rol !== "admin") { const np = S.prods.find(z => z.id === id); if (np) editorPrecios(np, alCerrar); } }); };
-    if (x) { pintarPres(); $("#ap", h).onclick = () => formPres(null); if (S.user.rol === "admin") { pintarCodigo(); $("#el", h).onclick = eliminar; } }
+    if (x) { pintarPres(); pintarCodigo(); $("#ap", h).onclick = () => formPres(null); if (S.user.rol === "admin") $("#el", h).onclick = eliminar; }
   };
   let x_cat = null;
   const dibujarMantener = id => { const v = { n: $("#n", h).value, ub: $("#ub", h).value, sm: $("#sm", h).value, ac: $("#ac", h).checked }; dibujar(); $("#ca", h).value = id; $("#n", h).value = v.n; $("#ub", h).value = v.ub; $("#sm", h).value = v.sm; $("#ac", h).checked = v.ac; };
